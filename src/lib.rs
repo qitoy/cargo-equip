@@ -16,7 +16,8 @@ use crate::{
     rust::CodeEdit,
     shell::Shell,
     workspace::{
-        Edition, MetadataExt as _, PackageExt as _, PackageIdExt as _, ResolveBehavior,
+        Edition, MetadataExt as _, PackageExt as _, PackageIdExt as _, PkgSpecExt as _,
+        ResolveBehavior,
         TargetExt as _,
     },
 };
@@ -133,6 +134,19 @@ pub struct OptEquip {
         ))
     )]
     exclude_atcoder_202301_crates: bool,
+
+    /// Alias for `--exclude {crates available on AtCoder 2025 (Rust 1.89.0)}`
+    #[structopt(
+        long,
+        long_help(Box::leak(
+            format!(
+                "Alias for:\n--exclude {}\n ",
+                ATCODER_2025_CRATES.iter().format("\n          "),
+            )
+            .into_boxed_str(),
+        ))
+    )]
+    exclude_atcoder_2025_crates: bool,
 
     /// Alias for `--exclude {crates available on CodinGame}`
     #[structopt(
@@ -486,6 +500,192 @@ static ATCODER_202301_CRATES: &[&str] = &[
     "https://github.com/rust-lang/crates.io-index#smallvec:1.11.0",
 ];
 
+// generated from the `Cargo.lock` of the AtCoder 2025 language update (Rust 1.89.0)
+static ATCODER_2025_CRATES: &[&str] = &[
+    "https://github.com/rust-lang/crates.io-index#ac-library-rs:0.2.0",
+    "https://github.com/rust-lang/crates.io-index#aho-corasick:1.1.4",
+    "https://github.com/rust-lang/crates.io-index#alga:0.9.3",
+    "https://github.com/rust-lang/crates.io-index#allocator-api2:0.2.21",
+    "https://github.com/rust-lang/crates.io-index#amplify:4.9.0",
+    "https://github.com/rust-lang/crates.io-index#amplify_derive:4.0.1",
+    "https://github.com/rust-lang/crates.io-index#amplify_num:0.5.3",
+    "https://github.com/rust-lang/crates.io-index#amplify_syn:2.0.1",
+    "https://github.com/rust-lang/crates.io-index#anyhow:1.0.100",
+    "https://github.com/rust-lang/crates.io-index#approx:0.3.2",
+    "https://github.com/rust-lang/crates.io-index#approx:0.5.1",
+    "https://github.com/rust-lang/crates.io-index#arbitrary:1.4.2",
+    "https://github.com/rust-lang/crates.io-index#archery:1.2.2",
+    "https://github.com/rust-lang/crates.io-index#argio-macro:0.2.0",
+    "https://github.com/rust-lang/crates.io-index#argio:0.2.0",
+    "https://github.com/rust-lang/crates.io-index#ascii:1.1.0",
+    "https://github.com/rust-lang/crates.io-index#autocfg:1.5.0",
+    "https://github.com/rust-lang/crates.io-index#az:1.2.1",
+    "https://github.com/rust-lang/crates.io-index#bitmaps:2.1.0",
+    "https://github.com/rust-lang/crates.io-index#bitset-fixed:0.1.0",
+    "https://github.com/rust-lang/crates.io-index#bitvec:1.0.1",
+    "https://github.com/rust-lang/crates.io-index#bstr:1.12.0",
+    "https://github.com/rust-lang/crates.io-index#btreemultimap:0.1.1",
+    "https://github.com/rust-lang/crates.io-index#bumpalo:3.19.0",
+    "https://github.com/rust-lang/crates.io-index#bytemuck:1.24.0",
+    "https://github.com/rust-lang/crates.io-index#cfg-if:1.0.4",
+    "https://github.com/rust-lang/crates.io-index#counter:0.7.0",
+    "https://github.com/rust-lang/crates.io-index#deprecate-until:0.1.1",
+    "https://github.com/rust-lang/crates.io-index#easy-ext:1.0.2",
+    "https://github.com/rust-lang/crates.io-index#either:1.15.0",
+    "https://github.com/rust-lang/crates.io-index#equivalent:1.0.2",
+    "https://github.com/rust-lang/crates.io-index#fixedbitset:0.5.7",
+    "https://github.com/rust-lang/crates.io-index#foldhash:0.1.5",
+    "https://github.com/rust-lang/crates.io-index#funty:2.0.0",
+    "https://github.com/rust-lang/crates.io-index#getrandom:0.2.16",
+    "https://github.com/rust-lang/crates.io-index#getrandom:0.3.3",
+    "https://github.com/rust-lang/crates.io-index#glam:0.14.0",
+    "https://github.com/rust-lang/crates.io-index#glam:0.15.2",
+    "https://github.com/rust-lang/crates.io-index#glam:0.16.0",
+    "https://github.com/rust-lang/crates.io-index#glam:0.17.3",
+    "https://github.com/rust-lang/crates.io-index#glam:0.18.0",
+    "https://github.com/rust-lang/crates.io-index#glam:0.19.0",
+    "https://github.com/rust-lang/crates.io-index#glam:0.20.5",
+    "https://github.com/rust-lang/crates.io-index#glam:0.21.3",
+    "https://github.com/rust-lang/crates.io-index#glam:0.22.0",
+    "https://github.com/rust-lang/crates.io-index#glam:0.23.0",
+    "https://github.com/rust-lang/crates.io-index#glam:0.24.2",
+    "https://github.com/rust-lang/crates.io-index#glam:0.25.0",
+    "https://github.com/rust-lang/crates.io-index#glam:0.27.0",
+    "https://github.com/rust-lang/crates.io-index#glam:0.28.0",
+    "https://github.com/rust-lang/crates.io-index#glam:0.29.3",
+    "https://github.com/rust-lang/crates.io-index#glam:0.30.9",
+    "https://github.com/rust-lang/crates.io-index#glidesort:0.1.2",
+    "https://github.com/rust-lang/crates.io-index#hamming:0.1.3",
+    "https://github.com/rust-lang/crates.io-index#hashbag:0.1.12",
+    "https://github.com/rust-lang/crates.io-index#hashbrown:0.15.5",
+    "https://github.com/rust-lang/crates.io-index#im-rc:15.1.0",
+    "https://github.com/rust-lang/crates.io-index#indexing:0.4.1",
+    "https://github.com/rust-lang/crates.io-index#indexmap:2.11.0",
+    "https://github.com/rust-lang/crates.io-index#integer-sqrt:0.1.5",
+    "https://github.com/rust-lang/crates.io-index#itertools-num:0.1.3",
+    "https://github.com/rust-lang/crates.io-index#itertools:0.14.0",
+    "https://github.com/rust-lang/crates.io-index#itoa:0.4.8",
+    "https://github.com/rust-lang/crates.io-index#js-sys:0.3.82",
+    "https://github.com/rust-lang/crates.io-index#lazy_static:1.5.0",
+    "https://github.com/rust-lang/crates.io-index#leb128:0.2.5",
+    "https://github.com/rust-lang/crates.io-index#libc:0.2.177",
+    "https://github.com/rust-lang/crates.io-index#libm:0.2.15",
+    "https://github.com/rust-lang/crates.io-index#log:0.4.28",
+    "https://github.com/rust-lang/crates.io-index#maplit:1.0.2",
+    "https://github.com/rust-lang/crates.io-index#matrixmultiply:0.3.10",
+    "https://github.com/rust-lang/crates.io-index#memchr:2.7.6",
+    "https://github.com/rust-lang/crates.io-index#memoise:0.3.2",
+    "https://github.com/rust-lang/crates.io-index#multimap:0.10.1",
+    "https://github.com/rust-lang/crates.io-index#multiversion-macros:0.8.0",
+    "https://github.com/rust-lang/crates.io-index#multiversion:0.8.0",
+    "https://github.com/rust-lang/crates.io-index#nalgebra-macros:0.3.0",
+    "https://github.com/rust-lang/crates.io-index#nalgebra:0.33.2",
+    "https://github.com/rust-lang/crates.io-index#nalgebra:0.34.0",
+    "https://github.com/rust-lang/crates.io-index#ndarray:0.16.1",
+    "https://github.com/rust-lang/crates.io-index#num-bigint:0.4.6",
+    "https://github.com/rust-lang/crates.io-index#num-complex:0.2.4",
+    "https://github.com/rust-lang/crates.io-index#num-complex:0.4.6",
+    "https://github.com/rust-lang/crates.io-index#num-derive:0.4.2",
+    "https://github.com/rust-lang/crates.io-index#num-integer:0.1.46",
+    "https://github.com/rust-lang/crates.io-index#num-iter:0.1.45",
+    "https://github.com/rust-lang/crates.io-index#num-rational:0.4.2",
+    "https://github.com/rust-lang/crates.io-index#num-traits:0.2.19",
+    "https://github.com/rust-lang/crates.io-index#num:0.4.3",
+    "https://github.com/rust-lang/crates.io-index#omniswap:0.1.0",
+    "https://github.com/rust-lang/crates.io-index#once_cell:1.21.3",
+    "https://github.com/rust-lang/crates.io-index#ordered-float:2.10.1",
+    "https://github.com/rust-lang/crates.io-index#ordered-float:5.0.0",
+    "https://github.com/rust-lang/crates.io-index#partial_ref:0.3.3",
+    "https://github.com/rust-lang/crates.io-index#partial_ref_derive:0.3.3",
+    "https://github.com/rust-lang/crates.io-index#paste:1.0.15",
+    "https://github.com/rust-lang/crates.io-index#pathfinding:4.14.0",
+    "https://github.com/rust-lang/crates.io-index#permutohedron:0.2.4",
+    "https://github.com/rust-lang/crates.io-index#petgraph:0.8.2",
+    "https://github.com/rust-lang/crates.io-index#portable-atomic-util:0.2.4",
+    "https://github.com/rust-lang/crates.io-index#portable-atomic:1.11.1",
+    "https://github.com/rust-lang/crates.io-index#ppv-lite86:0.2.21",
+    "https://github.com/rust-lang/crates.io-index#primal-bit:0.3.2",
+    "https://github.com/rust-lang/crates.io-index#primal-check:0.3.4",
+    "https://github.com/rust-lang/crates.io-index#primal-estimate:0.3.3",
+    "https://github.com/rust-lang/crates.io-index#primal-sieve:0.3.7",
+    "https://github.com/rust-lang/crates.io-index#primal:0.3.3",
+    "https://github.com/rust-lang/crates.io-index#proc-macro2:1.0.103",
+    "https://github.com/rust-lang/crates.io-index#proconio-derive:0.2.1",
+    "https://github.com/rust-lang/crates.io-index#proconio:0.4.5",
+    "https://github.com/rust-lang/crates.io-index#proconio:0.5.0",
+    "https://github.com/rust-lang/crates.io-index#quote:1.0.42",
+    "https://github.com/rust-lang/crates.io-index#r-efi:5.3.0",
+    "https://github.com/rust-lang/crates.io-index#radium:0.7.0",
+    "https://github.com/rust-lang/crates.io-index#rand:0.8.5",
+    "https://github.com/rust-lang/crates.io-index#rand:0.9.2",
+    "https://github.com/rust-lang/crates.io-index#rand_chacha:0.3.1",
+    "https://github.com/rust-lang/crates.io-index#rand_chacha:0.9.0",
+    "https://github.com/rust-lang/crates.io-index#rand_core:0.6.4",
+    "https://github.com/rust-lang/crates.io-index#rand_core:0.9.3",
+    "https://github.com/rust-lang/crates.io-index#rand_distr:0.4.3",
+    "https://github.com/rust-lang/crates.io-index#rand_distr:0.5.1",
+    "https://github.com/rust-lang/crates.io-index#rand_hc:0.4.0",
+    "https://github.com/rust-lang/crates.io-index#rand_pcg:0.9.0",
+    "https://github.com/rust-lang/crates.io-index#rand_xorshift:0.4.0",
+    "https://github.com/rust-lang/crates.io-index#rand_xoshiro:0.6.0",
+    "https://github.com/rust-lang/crates.io-index#rand_xoshiro:0.7.0",
+    "https://github.com/rust-lang/crates.io-index#rawpointer:0.2.1",
+    "https://github.com/rust-lang/crates.io-index#recur-fn:2.2.0",
+    "https://github.com/rust-lang/crates.io-index#regex-automata:0.4.13",
+    "https://github.com/rust-lang/crates.io-index#regex-syntax:0.8.8",
+    "https://github.com/rust-lang/crates.io-index#regex:1.11.2",
+    "https://github.com/rust-lang/crates.io-index#rpds:1.1.1",
+    "https://github.com/rust-lang/crates.io-index#rustc-hash:1.1.0",
+    "https://github.com/rust-lang/crates.io-index#rustc-hash:2.1.1",
+    "https://github.com/rust-lang/crates.io-index#rustversion:1.0.22",
+    "https://github.com/rust-lang/crates.io-index#safe_arch:0.7.4",
+    "https://github.com/rust-lang/crates.io-index#semver:1.0.27",
+    "https://github.com/rust-lang/crates.io-index#serde:1.0.228",
+    "https://github.com/rust-lang/crates.io-index#serde_core:1.0.228",
+    "https://github.com/rust-lang/crates.io-index#serde_derive:1.0.228",
+    "https://github.com/rust-lang/crates.io-index#simba:0.9.1",
+    "https://github.com/rust-lang/crates.io-index#sized-chunks:0.6.5",
+    "https://github.com/rust-lang/crates.io-index#smallvec:1.15.1",
+    "https://github.com/rust-lang/crates.io-index#static_assertions:1.1.0",
+    "https://github.com/rust-lang/crates.io-index#statrs:0.18.0",
+    "https://github.com/rust-lang/crates.io-index#stringly_conversions:0.1.1",
+    "https://github.com/rust-lang/crates.io-index#superslice:1.0.0",
+    "https://github.com/rust-lang/crates.io-index#syn:1.0.109",
+    "https://github.com/rust-lang/crates.io-index#syn:2.0.110",
+    "https://github.com/rust-lang/crates.io-index#synstructure:0.12.6",
+    "https://github.com/rust-lang/crates.io-index#tap:1.0.1",
+    "https://github.com/rust-lang/crates.io-index#target-features:0.1.6",
+    "https://github.com/rust-lang/crates.io-index#text_io:0.1.13",
+    "https://github.com/rust-lang/crates.io-index#thiserror-impl:1.0.69",
+    "https://github.com/rust-lang/crates.io-index#thiserror-impl:2.0.16",
+    "https://github.com/rust-lang/crates.io-index#thiserror:1.0.69",
+    "https://github.com/rust-lang/crates.io-index#thiserror:2.0.16",
+    "https://github.com/rust-lang/crates.io-index#triomphe:0.1.15",
+    "https://github.com/rust-lang/crates.io-index#typenum:1.19.0",
+    "https://github.com/rust-lang/crates.io-index#unicode-ident:1.0.22",
+    "https://github.com/rust-lang/crates.io-index#unicode-xid:0.2.6",
+    "https://github.com/rust-lang/crates.io-index#varisat-checker:0.2.2",
+    "https://github.com/rust-lang/crates.io-index#varisat-dimacs:0.2.2",
+    "https://github.com/rust-lang/crates.io-index#varisat-formula:0.2.2",
+    "https://github.com/rust-lang/crates.io-index#varisat-internal-macros:0.2.2",
+    "https://github.com/rust-lang/crates.io-index#varisat-internal-proof:0.2.2",
+    "https://github.com/rust-lang/crates.io-index#varisat:0.2.2",
+    "https://github.com/rust-lang/crates.io-index#vec_mut_scan:0.3.0",
+    "https://github.com/rust-lang/crates.io-index#version_check:0.9.5",
+    "https://github.com/rust-lang/crates.io-index#wasi:0.11.1+wasi-snapshot-preview1",
+    "https://github.com/rust-lang/crates.io-index#wasi:0.14.7+wasi-0.2.4",
+    "https://github.com/rust-lang/crates.io-index#wasip2:1.0.1+wasi-0.2.4",
+    "https://github.com/rust-lang/crates.io-index#wasm-bindgen-macro-support:0.2.105",
+    "https://github.com/rust-lang/crates.io-index#wasm-bindgen-macro:0.2.105",
+    "https://github.com/rust-lang/crates.io-index#wasm-bindgen-shared:0.2.105",
+    "https://github.com/rust-lang/crates.io-index#wasm-bindgen:0.2.105",
+    "https://github.com/rust-lang/crates.io-index#wide:0.7.33",
+    "https://github.com/rust-lang/crates.io-index#wit-bindgen:0.46.0",
+    "https://github.com/rust-lang/crates.io-index#wyz:0.5.1",
+    "https://github.com/rust-lang/crates.io-index#zerocopy-derive:0.8.27",
+    "https://github.com/rust-lang/crates.io-index#zerocopy:0.8.27",
+];
+
 static CODINGAME_CRATES: &[&str] = &[
     "https://github.com/rust-lang/crates.io-index#chrono:0.4.19",
     "https://github.com/rust-lang/crates.io-index#itertools:0.10.0",
@@ -505,6 +705,7 @@ pub fn run(opt: Opt, ctx: Context<'_>) -> anyhow::Result<()> {
         exclude,
         exclude_atcoder_crates,
         exclude_atcoder_202301_crates,
+        exclude_atcoder_2025_crates,
         exclude_codingame_crates,
         mine,
         toolchain: deprecated_toolchain_opt,
@@ -535,6 +736,9 @@ pub fn run(opt: Opt, ctx: Context<'_>) -> anyhow::Result<()> {
         }
         if exclude_atcoder_202301_crates {
             exclude.extend(ATCODER_202301_CRATES.iter().map(|s| s.parse().unwrap()));
+        }
+        if exclude_atcoder_2025_crates {
+            exclude.extend(ATCODER_2025_CRATES.iter().map(|s| s.parse().unwrap()));
         }
         if exclude_codingame_crates {
             exclude.extend(CODINGAME_CRATES.iter().map(|s| s.parse().unwrap()));
@@ -630,15 +834,15 @@ pub fn run(opt: Opt, ctx: Context<'_>) -> anyhow::Result<()> {
             })
             .join("");
 
-        let crates_available_on_atcoder = iproduct!(libs_to_bundle.keys(), ATCODER_CRATES)
-            .filter(|(id, s)| s.parse::<PkgSpec>().unwrap().matches(&metadata[id]))
+        let crates_available_on_atcoder = iproduct!(libs_to_bundle.keys(), ATCODER_2025_CRATES)
+            .filter(|(id, s)| s.parse::<PkgSpec>().unwrap().matches_package(&metadata[id]))
             .map(|(id, _)| format!("- `{}`\n", id))
             .join("");
 
         if !crates_available_on_atcoder.is_empty() {
             msg += &format!(
                 "\nnote: attempted to bundle with the following crate(s), which are available on \
-                 AtCoder. to exclude them from bundling, run with `--exclude-atcoder-crates`\n\n{}",
+                 AtCoder. to exclude them from bundling, run with `--exclude-atcoder-2025-crates`\n\n{}",
                 crates_available_on_atcoder,
             );
         }
