@@ -189,7 +189,7 @@ pub(crate) fn cargo_check_using_current_lockfile_and_cache(
             .expect("should contain")
             .deps
             .iter()
-            .filter(|cm::NodeDep { pkg, .. }| !exclude.iter().any(|s| s.matches(&metadata[pkg])))
+            .filter(|cm::NodeDep { pkg, .. }| !exclude.iter().any(|s| s.matches_package(&metadata[pkg])))
             .map(|cm::NodeDep { name, pkg, .. }| {
                 if renames.contains(&name) {
                     name
@@ -426,7 +426,7 @@ impl MetadataExt for cm::Metadata {
         let nodes = nodes.iter().map(|n| (&n.id, n)).collect::<HashMap<_, _>>();
 
         let satisfies = |node_dep: &cm::NodeDep, accepts_dev: bool| -> _ {
-            if exclude.iter().any(|s| s.matches(&self[&node_dep.pkg])) {
+            if exclude.iter().any(|s| s.matches_package(&self[&node_dep.pkg])) {
                 return false;
             }
 
@@ -782,6 +782,43 @@ impl SourceExt for cm::Source {
     }
 }
 
+pub(crate) trait PkgSpecExt {
+    fn matches_package(&self, package: &cm::Package) -> bool;
+}
+
+impl PkgSpecExt for PkgSpec {
+    /// `krates::PkgSpec::matches` parses `PackageId::repr` assuming the old format
+    /// (`{name} {version} ({source})`), which Cargo stopped emitting in 1.77. Match against
+    /// `Package::source` instead.
+    fn matches_package(&self, package: &cm::Package) -> bool {
+        if self.name != package.name {
+            return false;
+        }
+        if let Some(version) = &self.version {
+            if *version != package.version {
+                return false;
+            }
+        }
+        let Some(spec_url) = &self.url else {
+            return true;
+        };
+        let Some(source) = &package.source else {
+            return false;
+        };
+        let mut url = &*source.repr;
+        if let Some(i) = url.find('+') {
+            url = &url[i + 1..];
+        }
+        if let Some(i) = url.rfind('#') {
+            url = &url[..i];
+        }
+        if let Some(i) = url.rfind('?') {
+            url = &url[..i];
+        }
+        spec_url == url
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, EnumString)]
 pub(crate) enum Edition {
     #[strum(serialize = "2015")]
@@ -790,13 +827,15 @@ pub(crate) enum Edition {
     Edition2018,
     #[strum(serialize = "2021")]
     Edition2021,
+    #[strum(serialize = "2024")]
+    Edition2024,
 }
 
 impl Edition {
     fn default_resolver_behavior(self) -> ResolveBehavior {
         match self {
             Self::Edition2015 | Self::Edition2018 => ResolveBehavior::V1,
-            Self::Edition2021 => ResolveBehavior::V2,
+            Self::Edition2021 | Self::Edition2024 => ResolveBehavior::V2,
         }
     }
 }
