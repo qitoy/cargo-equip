@@ -1,4 +1,4 @@
-use crate::{ra_proc_macro::ProcMacroExpander, shell::Shell};
+use crate::shell::Shell;
 use anyhow::{anyhow, bail, Context as _};
 use camino::{Utf8Path, Utf8PathBuf};
 use fixedbitset::FixedBitSet;
@@ -10,31 +10,28 @@ use quote::{quote, ToTokens};
 use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet, VecDeque},
-    env, mem,
-    ops::Range,
-    str,
+    env, mem, str,
 };
 use syn::{
     parse::{ParseStream, Parser as _},
     parse_quote,
-    punctuated::{Pair, Punctuated},
+    punctuated::Punctuated,
     spanned::Spanned,
     visit::{self, Visit},
-    Arm, AttrStyle, Attribute, BareFnArg, ConstParam, Expr, ExprArray, ExprAssign, ExprAssignOp,
-    ExprAsync, ExprAwait, ExprBinary, ExprBlock, ExprBox, ExprBreak, ExprCall, ExprCast,
-    ExprClosure, ExprContinue, ExprField, ExprForLoop, ExprGroup, ExprIf, ExprIndex, ExprLet,
-    ExprLit, ExprLoop, ExprMacro, ExprMatch, ExprMethodCall, ExprParen, ExprPath, ExprRange,
-    ExprReference, ExprRepeat, ExprReturn, ExprStruct, ExprTry, ExprTryBlock, ExprTuple, ExprType,
-    ExprUnary, ExprUnsafe, ExprWhile, ExprYield, Field, FieldPat, FieldValue, ForeignItemFn,
-    ForeignItemMacro, ForeignItemStatic, ForeignItemType, Ident, ImplItemConst, ImplItemMacro,
-    ImplItemMethod, ImplItemType, Item, ItemConst, ItemEnum, ItemExternCrate, ItemFn,
-    ItemForeignMod, ItemImpl, ItemMacro, ItemMacro2, ItemMod, ItemStatic, ItemStruct, ItemTrait,
-    ItemTraitAlias, ItemType, ItemUnion, ItemUse, LifetimeDef, Lit, LitStr, Local, Macro, Meta,
-    MetaList, MetaNameValue, NestedMeta, PatBox, PatIdent, PatLit, PatMacro, PatOr, PatPath,
-    PatRange, PatReference, PatRest, PatSlice, PatStruct, PatTuple, PatTupleStruct, PatType,
-    PatWild, PathSegment, Receiver, Token, TraitItemConst, TraitItemMacro, TraitItemMethod,
-    TraitItemType, TypeParam, UseGroup, UseName, UsePath, UseRename, UseTree, Variadic, Variant,
-    VisRestricted,
+    Arm, Attribute, BareFnArg, ConstParam, Expr, ExprArray, ExprAssign, ExprAssignOp, ExprAsync,
+    ExprAwait, ExprBinary, ExprBlock, ExprBox, ExprBreak, ExprCall, ExprCast, ExprClosure,
+    ExprContinue, ExprField, ExprForLoop, ExprGroup, ExprIf, ExprIndex, ExprLet, ExprLit, ExprLoop,
+    ExprMacro, ExprMatch, ExprMethodCall, ExprParen, ExprPath, ExprRange, ExprReference,
+    ExprRepeat, ExprReturn, ExprStruct, ExprTry, ExprTryBlock, ExprTuple, ExprType, ExprUnary,
+    ExprUnsafe, ExprWhile, ExprYield, Field, FieldPat, FieldValue, ForeignItemFn, ForeignItemMacro,
+    ForeignItemStatic, ForeignItemType, Ident, ImplItemConst, ImplItemMacro, ImplItemMethod,
+    ImplItemType, Item, ItemConst, ItemEnum, ItemExternCrate, ItemFn, ItemForeignMod, ItemImpl,
+    ItemMacro, ItemMacro2, ItemMod, ItemStatic, ItemStruct, ItemTrait, ItemTraitAlias, ItemType,
+    ItemUnion, ItemUse, LifetimeDef, Lit, LitStr, Local, Macro, Meta, MetaList, MetaNameValue,
+    NestedMeta, PatBox, PatIdent, PatLit, PatMacro, PatOr, PatPath, PatRange, PatReference,
+    PatRest, PatSlice, PatStruct, PatTuple, PatTupleStruct, PatType, PatWild, PathSegment,
+    Receiver, Token, TraitItemConst, TraitItemMacro, TraitItemMethod, TraitItemType, TypeParam,
+    UseGroup, UseName, UsePath, UseRename, UseTree, Variadic, Variant, VisRestricted,
 };
 
 pub(crate) fn find_skip_attribute(code: &str) -> anyhow::Result<bool> {
@@ -191,79 +188,6 @@ pub(crate) fn insert_prelude_for_main_crate(
     }
 }
 
-pub(crate) fn allow_unused_imports_for_seemingly_proc_macros(
-    code: &str,
-    mut seemingly_proc_macro: impl FnMut(&str, &str) -> bool,
-) -> syn::Result<String> {
-    let file = &syn::parse_file(code)?;
-    let mut replacements = btreemap!();
-    Visitor {
-        replacements: &mut replacements,
-        seemingly_proc_macro: &mut seemingly_proc_macro,
-    }
-    .visit_file(file);
-    return Ok(if replacements.is_empty() {
-        code.to_owned()
-    } else {
-        replace_ranges(code, replacements)
-    });
-
-    struct Visitor<'a, P> {
-        replacements: &'a mut BTreeMap<(LineColumn, LineColumn), String>,
-        seemingly_proc_macro: P,
-    }
-
-    impl<P: FnMut(&str, &str) -> bool> Visit<'_> for Visitor<'_, P> {
-        fn visit_item_use(&mut self, i: &ItemUse) {
-            if let UseTree::Path(UsePath { ident, tree, .. }) = &i.tree {
-                match &**tree {
-                    UseTree::Name(name)
-                        if (self.seemingly_proc_macro)(
-                            &ident.to_string(),
-                            &name.ident.to_string(),
-                        ) =>
-                    {
-                        self.replacements.insert(
-                            (i.span().start(), i.span().start()),
-                            "#[allow(unused_imports)]\n".to_owned(),
-                        );
-                    }
-                    UseTree::Group(UseGroup { items, .. }) => {
-                        for pair in items.pairs() {
-                            let item = pair.value();
-                            if let UseTree::Name(name) = item {
-                                if (self.seemingly_proc_macro)(
-                                    &ident.to_string(),
-                                    &name.ident.to_string(),
-                                ) {
-                                    self.replacements.insert(
-                                        (pair.span().start(), pair.span().start()),
-                                        "/*".to_owned(),
-                                    );
-                                    self.replacements.insert(
-                                        (pair.span().end(), pair.span().end()),
-                                        "*/".to_owned(),
-                                    );
-                                    self.replacements.insert(
-                                        (i.span().end(), i.span().end()),
-                                        format!(
-                                            "\n#[allow(unused_imports)]\n{}use {}::{};",
-                                            (i.vis.to_token_stream().to_string() + " ").trim(),
-                                            ident,
-                                            name.ident,
-                                        ),
-                                    );
-                                }
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-    }
-}
-
 fn set_span(mask: &mut [FixedBitSet], span: Span, p: bool) {
     let i1 = span.start().line - 1;
     if span.start().line == span.end().line {
@@ -291,15 +215,11 @@ pub(crate) fn parse_file(code: &str) -> anyhow::Result<syn::File> {
 pub(crate) fn process_bin<'cm>(
     cargo_equip_mod_name: &Ident,
     src_path: &Utf8Path,
-    proc_macro_expander: Option<&mut ProcMacroExpander<'_>>,
     translate_extern_crate_name: impl FnMut(&str) -> Option<String>,
     is_lib_to_bundle: impl FnMut(&str) -> bool,
     context: impl FnOnce() -> (String, &'cm str),
 ) -> anyhow::Result<String> {
     let mut edit = CodeEdit::new(cargo_equip_mod_name, src_path, context)?;
-    if let Some(proc_macro_expander) = proc_macro_expander {
-        edit.expand_proc_macros(proc_macro_expander)?;
-    }
     edit.translate_extern_crate_paths(translate_extern_crate_name)?;
     edit.process_extern_crate_in_bin(is_lib_to_bundle)?;
     edit.finish()
@@ -610,287 +530,6 @@ impl<'opt> CodeEdit<'opt> {
                     );
                 }
             }
-        }
-    }
-
-    pub(crate) fn expand_proc_macros(
-        &mut self,
-        expander: &mut ProcMacroExpander<'_>,
-    ) -> anyhow::Result<()> {
-        self.apply()?;
-
-        loop {
-            self.force_apply()?;
-
-            let code_lines = &self.string.split('\n').collect::<Vec<_>>();
-
-            let mut output = Ok(None);
-            AttributeMacroVisitor {
-                expander,
-                output: &mut output,
-            }
-            .visit_file(&self.file);
-
-            if let Some((span, expansion)) = output? {
-                let end = to_index(code_lines, span.end());
-                let start = to_index(code_lines, span.start());
-                self.string
-                    .insert_str(end, &format!("*/{}", minify_group(expansion)));
-                self.string.insert_str(start, "/*");
-
-                continue;
-            }
-
-            let mut output = Ok(None);
-            DeriveMacroVisitor {
-                expander,
-                output: &mut output,
-            }
-            .visit_file(&self.file);
-
-            if let Some((expansion, item_span, macro_path_span, comma_span)) = output? {
-                let insert_at = to_index(code_lines, item_span.end());
-                let comma_end = comma_span.map(|comma_end| to_index(code_lines, comma_end));
-                let path_range = to_range(code_lines, macro_path_span);
-
-                self.string.insert_str(insert_at, &minify_group(expansion));
-                let end = if let Some(comma_end) = comma_end {
-                    comma_end
-                } else {
-                    path_range.end
-                };
-                self.string.insert_str(end, "*/");
-                self.string.insert_str(path_range.start, "/*");
-
-                continue;
-            }
-
-            let mut output = Ok(None);
-            FunctionLikeMacroVisitor {
-                expander,
-                output: &mut output,
-            }
-            .visit_file(&self.file);
-
-            if let Some((span, expansion)) = output? {
-                let i1 = to_index(code_lines, span.end());
-                let i2 = to_index(code_lines, span.start());
-                self.string
-                    .insert_str(i1, &format!("*/{}", minify_group(expansion)));
-                self.string.insert_str(i2, "/*");
-                continue;
-            }
-
-            return Ok(());
-        }
-
-        struct AttributeMacroVisitor<'a, 'msg> {
-            expander: &'a mut ProcMacroExpander<'msg>,
-            output: &'a mut anyhow::Result<Option<(Span, proc_macro2::Group)>>,
-        }
-
-        impl AttributeMacroVisitor<'_, '_> {
-            fn visit_item_with_attrs<'a, T: ToTokens + Clone + 'a>(
-                &mut self,
-                i: &'a T,
-                attrs: &[Attribute],
-                remove_attr: fn(&mut T, usize) -> Attribute,
-                visit: fn(&mut Self, &'a T),
-            ) {
-                if !matches!(self.output, Ok(None)) {
-                    return;
-                }
-
-                if let Some(result) = attrs
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, Attribute { style, .. })| *style == AttrStyle::Outer)
-                    .find_map(|(nth, attr)| {
-                        let Self { expander, .. } = self;
-                        let macro_name = attr.path.get_ident()?.to_string();
-                        expander
-                            .attempt_expand_attr(
-                                &macro_name,
-                                || {
-                                    let i = &mut i.clone();
-                                    remove_attr(i, nth);
-                                    i.to_token_stream()
-                                },
-                                || {
-                                    proc_macro2::Group::new(
-                                        proc_macro2::Delimiter::None,
-                                        syn::parse2::<proc_macro2::Group>(attr.tokens.clone())
-                                            .map(|attr| attr.stream())
-                                            .unwrap_or_default(),
-                                    )
-                                },
-                            )
-                            .transpose()
-                    })
-                {
-                    *self.output = match result {
-                        Ok(expansion) => Ok(Some((i.span(), expansion))),
-                        Err(err) => Err(err),
-                    };
-                } else {
-                    visit(self, i);
-                }
-            }
-        }
-
-        macro_rules! impl_visits {
-            ($(fn $method:ident(&mut self, _: &'_ $ty:path) { _(_, _, _, $visit:path) })*) => {
-                $(
-                    fn $method(&mut self, i: &'_ $ty) {
-                        self.visit_item_with_attrs(i, &i.attrs, |i, nth| i.attrs.remove(nth), $visit)
-                    }
-                )*
-            };
-        }
-
-        impl Visit<'_> for AttributeMacroVisitor<'_, '_> {
-            impl_visits! {
-                fn visit_item_const       (&mut self, _: &'_ ItemConst      ) { _(_, _, _, visit::visit_item_const       ) }
-                fn visit_item_enum        (&mut self, _: &'_ ItemEnum       ) { _(_, _, _, visit::visit_item_enum        ) }
-                fn visit_item_extern_crate(&mut self, _: &'_ ItemExternCrate) { _(_, _, _, visit::visit_item_extern_crate) }
-                fn visit_item_fn          (&mut self, _: &'_ ItemFn         ) { _(_, _, _, visit::visit_item_fn          ) }
-                fn visit_item_foreign_mod (&mut self, _: &'_ ItemForeignMod ) { _(_, _, _, visit::visit_item_foreign_mod ) }
-                fn visit_item_impl        (&mut self, _: &'_ ItemImpl       ) { _(_, _, _, visit::visit_item_impl        ) }
-                fn visit_item_macro       (&mut self, _: &'_ ItemMacro      ) { _(_, _, _, visit::visit_item_macro       ) }
-                fn visit_item_macro2      (&mut self, _: &'_ ItemMacro2     ) { _(_, _, _, visit::visit_item_macro2      ) }
-                fn visit_item_mod         (&mut self, _: &'_ ItemMod        ) { _(_, _, _, visit::visit_item_mod         ) }
-                fn visit_item_static      (&mut self, _: &'_ ItemStatic     ) { _(_, _, _, visit::visit_item_static      ) }
-                fn visit_item_struct      (&mut self, _: &'_ ItemStruct     ) { _(_, _, _, visit::visit_item_struct      ) }
-                fn visit_item_trait       (&mut self, _: &'_ ItemTrait      ) { _(_, _, _, visit::visit_item_trait       ) }
-                fn visit_item_trait_alias (&mut self, _: &'_ ItemTraitAlias ) { _(_, _, _, visit::visit_item_trait_alias ) }
-                fn visit_item_type        (&mut self, _: &'_ ItemType       ) { _(_, _, _, visit::visit_item_type        ) }
-                fn visit_item_union       (&mut self, _: &'_ ItemUnion      ) { _(_, _, _, visit::visit_item_union       ) }
-                fn visit_item_use         (&mut self, _: &'_ ItemUse        ) { _(_, _, _, visit::visit_item_use         ) }
-            }
-        }
-
-        #[allow(clippy::type_complexity)]
-        struct DeriveMacroVisitor<'a, 'msg> {
-            expander: &'a mut ProcMacroExpander<'msg>,
-            output: &'a mut anyhow::Result<
-                Option<(proc_macro2::Group, Span, Span, Option<LineColumn>)>,
-            >,
-        }
-
-        impl DeriveMacroVisitor<'_, '_> {
-            fn visit_struct_enum_union(&mut self, i: impl ToTokens, attrs: &[Attribute]) {
-                if !matches!(self.output, Ok(None)) {
-                    return;
-                }
-
-                if let Some(result) = attrs
-                    .iter()
-                    .flat_map(Attribute::parse_meta)
-                    .flat_map(|meta| match meta {
-                        Meta::List(list_meta) => Some(list_meta),
-                        _ => None,
-                    })
-                    .filter(|MetaList { path, .. }| path.is_ident("derive"))
-                    .flat_map(|MetaList { nested, .. }| nested.into_pairs())
-                    .flat_map(|pair| {
-                        fn get_ident(nested_meta: &NestedMeta) -> Option<String> {
-                            if let NestedMeta::Meta(Meta::Path(path)) = nested_meta {
-                                path.get_ident().map(ToString::to_string)
-                            } else {
-                                None
-                            }
-                        }
-
-                        match pair {
-                            Pair::Punctuated(m, p) => {
-                                Some((get_ident(&m)?, m.span(), Some(p.span().end())))
-                            }
-                            Pair::End(m) => Some((get_ident(&m)?, m.span(), None)),
-                        }
-                    })
-                    .find_map(|(macro_name, path_span, comma_end)| {
-                        let Self { expander, .. } = self;
-                        expander
-                            .attempt_expand_custom_derive(&macro_name, || i.to_token_stream())
-                            .transpose()
-                            .map(move |expansion| {
-                                expansion.map(move |expansion| (expansion, path_span, comma_end))
-                            })
-                    })
-                {
-                    *self.output = match result {
-                        Ok((expansion, path_span, comma_end)) => {
-                            Ok(Some((expansion, i.span(), path_span, comma_end)))
-                        }
-                        Err(err) => Err(err),
-                    };
-                }
-            }
-        }
-
-        impl Visit<'_> for DeriveMacroVisitor<'_, '_> {
-            fn visit_item_struct(&mut self, i: &'_ ItemStruct) {
-                self.visit_struct_enum_union(i, &i.attrs);
-            }
-
-            fn visit_item_enum(&mut self, i: &'_ ItemEnum) {
-                self.visit_struct_enum_union(i, &i.attrs);
-            }
-
-            fn visit_item_union(&mut self, i: &'_ ItemUnion) {
-                self.visit_struct_enum_union(i, &i.attrs);
-            }
-        }
-
-        struct FunctionLikeMacroVisitor<'a, 'msg> {
-            expander: &'a mut ProcMacroExpander<'msg>,
-            output: &'a mut anyhow::Result<Option<(Span, proc_macro2::Group)>>,
-        }
-
-        impl Visit<'_> for FunctionLikeMacroVisitor<'_, '_> {
-            fn visit_item_macro(&mut self, i: &'_ ItemMacro) {
-                if i.ident.is_none() {
-                    self.visit_macro(&i.mac);
-                }
-            }
-
-            fn visit_macro(&mut self, i: &'_ Macro) {
-                if !matches!(self.output, Ok(None)) {
-                    return;
-                }
-
-                if let Some(macro_name) = i.path.get_ident() {
-                    let Self { expander, .. } = self;
-                    let expansion = expander
-                        .attempt_expand_func_like(&macro_name.to_string(), || i.tokens.clone());
-
-                    *self.output = match expansion {
-                        Ok(Some(expansion)) => Ok(Some((i.span(), expansion))),
-                        Ok(None) => Ok(None),
-                        Err(err) => Err(err),
-                    };
-                }
-            }
-        }
-
-        fn to_range(lines: &[&str], span: Span) -> Range<usize> {
-            to_index(lines, span.start())..to_index(lines, span.end())
-        }
-
-        fn to_index(lines: &[&str], loc: LineColumn) -> usize {
-            lines[..loc.line - 1]
-                .iter()
-                .map(|s| s.len() + 1)
-                .sum::<usize>()
-                + lines[loc.line - 1]
-                    .char_indices()
-                    .nth(loc.column)
-                    .map(|(i, _)| i)
-                    .unwrap_or_else(|| lines[loc.line - 1].len())
-        }
-
-        fn minify_group(group: proc_macro2::Group) -> String {
-            rustminify::minify_tokens(TokenTree::from(group).into())
         }
     }
 

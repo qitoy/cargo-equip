@@ -189,7 +189,9 @@ pub(crate) fn cargo_check_using_current_lockfile_and_cache(
             .expect("should contain")
             .deps
             .iter()
-            .filter(|cm::NodeDep { pkg, .. }| !exclude.iter().any(|s| s.matches_package(&metadata[pkg])))
+            .filter(|cm::NodeDep { pkg, .. }| {
+                !exclude.iter().any(|s| s.matches_package(&metadata[pkg]))
+            })
             .map(|cm::NodeDep { name, pkg, .. }| {
                 if renames.contains(&name) {
                     name
@@ -426,7 +428,10 @@ impl MetadataExt for cm::Metadata {
         let nodes = nodes.iter().map(|n| (&n.id, n)).collect::<HashMap<_, _>>();
 
         let satisfies = |node_dep: &cm::NodeDep, accepts_dev: bool| -> _ {
-            if exclude.iter().any(|s| s.matches_package(&self[&node_dep.pkg])) {
+            if exclude
+                .iter()
+                .any(|s| s.matches_package(&self[&node_dep.pkg]))
+            {
                 return false;
             }
 
@@ -469,10 +474,10 @@ impl MetadataExt for cm::Metadata {
             .filter(|node_dep| satisfies(node_dep, need_dev_deps))
             .flat_map(|node_dep| {
                 let lib_package = &self[&node_dep.pkg];
-                let lib_target =
-                    lib_package.targets.iter().find(|cm::Target { kind, .. }| {
-                        *kind == ["lib".to_owned()] || *kind == ["proc-macro".to_owned()]
-                    })?;
+                let lib_target = lib_package
+                    .targets
+                    .iter()
+                    .find(|cm::Target { kind, .. }| *kind == ["lib".to_owned()])?;
                 let (lib_extern_crate_name, lib_name_in_toml) = if renames.contains(&node_dep.name)
                 {
                     (node_dep.name.clone(), &node_dep.name)
@@ -508,9 +513,10 @@ impl MetadataExt for cm::Metadata {
                 })
                 .flat_map(|cm::NodeDep { pkg, .. }| {
                     let package = &self[pkg];
-                    let target = package.targets.iter().find(|cm::Target { kind, .. }| {
-                        *kind == ["lib".to_owned()] || *kind == ["proc-macro".to_owned()]
-                    })?;
+                    let target = package
+                        .targets
+                        .iter()
+                        .find(|cm::Target { kind, .. }| *kind == ["lib".to_owned()])?;
                     let mut extern_crate_name = format!(
                         "__{}_{}",
                         package.name.replace('-', "_"),
@@ -661,7 +667,6 @@ fn targets_in_ws(metadata: &cm::Metadata) -> impl Iterator<Item = (&cm::Target, 
 pub(crate) trait PackageExt {
     fn has_custom_build(&self) -> bool;
     fn has_lib(&self) -> bool;
-    fn has_proc_macro(&self) -> bool;
     fn lib_like_target(&self) -> Option<&cm::Target>;
     fn manifest_dir(&self) -> &Utf8Path;
     fn edition(&self) -> Edition;
@@ -675,10 +680,6 @@ impl PackageExt for cm::Package {
 
     fn has_lib(&self) -> bool {
         self.targets.iter().any(TargetExt::is_lib)
-    }
-
-    fn has_proc_macro(&self) -> bool {
-        self.targets.iter().any(TargetExt::is_proc_macro)
     }
 
     fn lib_like_target(&self) -> Option<&cm::Target> {
@@ -727,7 +728,6 @@ pub(crate) trait TargetExt {
     fn is_example(&self) -> bool;
     fn is_custom_build(&self) -> bool;
     fn is_lib(&self) -> bool;
-    fn is_proc_macro(&self) -> bool;
     fn crate_name(&self) -> String;
     fn target_option(&self) -> Vec<&str>;
 }
@@ -747,10 +747,6 @@ impl TargetExt for cm::Target {
 
     fn is_lib(&self) -> bool {
         self.kind == ["lib".to_owned()]
-    }
-
-    fn is_proc_macro(&self) -> bool {
-        self.kind == ["proc-macro".to_owned()]
     }
 
     fn crate_name(&self) -> String {

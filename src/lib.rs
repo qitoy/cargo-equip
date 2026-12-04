@@ -4,7 +4,6 @@
 
 mod cargo_udeps;
 mod process;
-mod ra_proc_macro;
 mod rust;
 mod rustfmt;
 pub mod shell;
@@ -12,13 +11,11 @@ mod toolchain;
 mod workspace;
 
 use crate::{
-    ra_proc_macro::ProcMacroExpander,
     rust::CodeEdit,
     shell::Shell,
     workspace::{
         Edition, MetadataExt as _, PackageExt as _, PackageIdExt as _, PkgSpecExt as _,
-        ResolveBehavior,
-        TargetExt as _,
+        ResolveBehavior, TargetExt as _,
     },
 };
 use anyhow::Context as _;
@@ -32,13 +29,11 @@ use petgraph::{
     visit::Dfs,
 };
 use prettytable::{cell, format::FormatBuilder, row, Table};
-use quote::quote;
 use std::{
     cmp,
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, HashMap},
     fmt::Debug,
     path::{Path, PathBuf},
-    rc::Rc,
     str::FromStr,
 };
 use structopt::{clap::AppSettings, StructOpt};
@@ -187,10 +182,6 @@ pub struct OptEquip {
     /// `nightly` toolchain for `cargo-udeps`
     #[structopt(long, value_name("TOOLCHAIN"), default_value("nightly"))]
     toolchain_for_udeps: String,
-
-    /// Toolchain for expanding procedural macros
-    #[structopt(long, value_name("TOOLCHAIN"))]
-    toolchain_for_proc_macro_srv: Option<String>,
 
     /// Expand the libraries to the module
     #[structopt(long, value_name("MODULE_PATH"), default_value("crate::__cargo_equip"))]
@@ -710,7 +701,6 @@ pub fn run(opt: Opt, ctx: Context<'_>) -> anyhow::Result<()> {
         mine,
         toolchain: deprecated_toolchain_opt,
         toolchain_for_udeps,
-        toolchain_for_proc_macro_srv,
         mod_path: CrateSinglePath(cargo_equip_mod_name),
         remove,
         minify,
@@ -864,7 +854,6 @@ pub fn run(opt: Opt, ctx: Context<'_>) -> anyhow::Result<()> {
         &remove,
         minify,
         !no_rustfmt,
-        toolchain_for_proc_macro_srv.as_deref(),
         &cache_dir,
         shell,
     )
@@ -901,77 +890,28 @@ fn bundle(
     remove: &[Remove],
     minify: Minify,
     rustfmt: bool,
-    toolchain_for_proc_macro_srv: Option<&str>,
     cache_dir: &Path,
     shell: &mut Shell,
 ) -> anyhow::Result<String> {
-    let cargo_check_message_format_json = |toolchain: &str, shell: &mut Shell| -> _ {
-        let (package, krate) = root_crate.split();
-        workspace::cargo_check_message_format_json(toolchain, metadata, package, krate, shell)
-            .map(Rc::new)
-    };
-
-    let active_toolchain = &*toolchain::active_toolchain(root_crate.package().manifest_dir())?;
-    let toolchain_for_proc_macro_srv = toolchain_for_proc_macro_srv.unwrap_or(active_toolchain);
-
     let has_custom_build = libs_to_bundle
         .keys()
         .any(|p| metadata[p].has_custom_build());
-    let has_proc_macro = libs_to_bundle.keys().any(|p| metadata[p].has_proc_macro());
 
-    let (cargo_messages_for_out_dirs, cargo_messages_for_proc_macro_dll_paths) =
-        if has_custom_build && has_proc_macro && active_toolchain == toolchain_for_proc_macro_srv {
-            let cargo_messages = cargo_check_message_format_json(active_toolchain, shell)?;
-            (cargo_messages.clone(), Some(cargo_messages))
-        } else {
-            let cargo_messages_for_out_dirs = has_custom_build
-                .then(|| cargo_check_message_format_json(active_toolchain, shell))
-                .unwrap_or_else(|| Ok(Default::default()))?;
-
-            let cargo_messages_for_proc_macro_dll_paths = has_proc_macro
-                .then(|| cargo_check_message_format_json(toolchain_for_proc_macro_srv, shell))
-                .transpose()?;
-
-            (
-                cargo_messages_for_out_dirs,
-                cargo_messages_for_proc_macro_dll_paths,
-            )
-        };
+    let cargo_messages_for_out_dirs = if has_custom_build {
+        let active_toolchain = &*toolchain::active_toolchain(root_crate.package().manifest_dir())?;
+        let (package, krate) = root_crate.split();
+        workspace::cargo_check_message_format_json(
+            active_toolchain,
+            metadata,
+            package,
+            krate,
+            shell,
+        )?
+    } else {
+        vec![]
+    };
 
     let out_dirs = workspace::list_out_dirs(metadata, &cargo_messages_for_out_dirs);
-
-    let macro_expander = cargo_messages_for_proc_macro_dll_paths
-        .as_ref()
-        .map(|cargo_messages_for_proc_macro_dll_paths| {
-            let proc_macro_srv_exe = &toolchain::find_rust_analyzer_proc_macro_srv(
-                root_crate.package().manifest_dir(),
-                toolchain_for_proc_macro_srv,
-            )?;
-
-            let proc_macro_crate_dylibs = &ra_proc_macro::list_proc_macro_dylibs(
-                cargo_messages_for_proc_macro_dll_paths,
-                |p| libs_to_bundle.contains_key(p),
-            );
-
-            ProcMacroExpander::spawn(proc_macro_srv_exe, proc_macro_crate_dylibs)
-        })
-        .transpose()?;
-
-    let proc_macro_names = macro_expander
-        .as_ref()
-        .map(|macro_expander| {
-            let mut proc_macro_names = HashMap::<_, BTreeSet<_>>::new();
-            for (pkg, macro_names) in macro_expander.macro_names() {
-                for macro_name in macro_names {
-                    proc_macro_names
-                        .entry(pkg)
-                        .or_default()
-                        .insert(macro_name.to_owned());
-                }
-            }
-            proc_macro_names
-        })
-        .unwrap_or_default();
 
     let resolve_nodes = metadata
         .resolve
@@ -999,7 +939,6 @@ fn bundle(
         code = rust::process_bin(
             cargo_equip_mod_name,
             &bin_target.src_path,
-            { macro_expander }.as_mut(),
             |extern_crate_name| {
                 metadata
                     .dep_lib_by_extern_crate_name(&bin_package.id, extern_crate_name)
@@ -1030,34 +969,6 @@ fn bundle(
 
     let (graph, indices) = normal_non_host_dep_graph(&resolve_nodes, libs_to_bundle);
 
-    let libs_using_proc_macros = {
-        let mut crates_using_proc_macros = BTreeMap::<_, HashSet<_>>::new();
-        for (pkg, names) in &proc_macro_names {
-            let (_, pseudo_extern_crate_name) = &libs_to_bundle[pkg];
-            for name in names {
-                crates_using_proc_macros
-                    .entry(&**name)
-                    .or_default()
-                    .insert(&**pseudo_extern_crate_name);
-            }
-        }
-        for goal in libs_to_bundle.keys() {
-            if metadata[goal].has_proc_macro() {
-                let mut dfs = Dfs::new(&graph, indices[goal]);
-                while let Some(next) = dfs.next(&graph) {
-                    let (_, pseudo_extern_crate_name) = &libs_to_bundle[graph[next]];
-                    for name in &proc_macro_names[goal] {
-                        crates_using_proc_macros
-                            .entry(name)
-                            .or_default()
-                            .insert(pseudo_extern_crate_name);
-                    }
-                }
-            }
-        }
-        crates_using_proc_macros
-    };
-
     let libs_with_local_inner_macros = {
         let mut libs_with_local_inner_macros = libs
             .keys()
@@ -1083,126 +994,71 @@ fn bundle(
 
     let libs = libs
         .into_iter()
-        .map(
-            |(lib_package, (lib_target, pseudo_extern_crate_name, mut edit))| {
-                let lib_package: &cm::Package = &metadata[lib_package];
+        .map(|(lib_package, (_, pseudo_extern_crate_name, mut edit))| {
+            let lib_package: &cm::Package = &metadata[lib_package];
 
-                if let Some(names) = proc_macro_names.get(&lib_package.id) {
-                    debug_assert_eq!(["proc-macro".to_owned()], *lib_target.kind);
-                    let names = names
-                        .iter()
-                        .map(|name| {
-                            let rename = format!(
-                                "{}_macro_def_{}_{}",
-                                cargo_equip_mod_name, pseudo_extern_crate_name, name,
-                            );
-                            (name, rename)
-                        })
-                        .collect::<Vec<_>>();
-                    let crate_mod_content = format!(
-                        "pub use crate::{}::macros::{}::*;{}",
-                        cargo_equip_mod_name,
-                        pseudo_extern_crate_name,
-                        names
-                            .iter()
-                            .map(|(name, rename)| {
-                                let msg = format!(
-                                    "`{}` from `{} {}` should have been expanded",
-                                    name, lib_package.name, lib_package.version,
-                                );
-                                format!(
-                                    "#[macro_export]macro_rules!{}\
-                                     {{($(_:tt)*)=>(::std::compile_error!({});)}}",
-                                    rename,
-                                    quote!(#msg),
-                                )
-                            })
-                            .join("")
-                    );
-                    let macro_mod_content = format!(
-                        "pub use crate::{}{}{};",
-                        if names.len() == 1 { " " } else { "{" },
-                        names
-                            .iter()
-                            .map(|(name, rename)| format!("{} as {}", rename, name))
-                            .format(","),
-                        if names.len() == 1 { "" } else { "}" },
-                    );
-                    return Ok((
-                        pseudo_extern_crate_name,
-                        (
-                            lib_package,
-                            crate_mod_content,
-                            macro_mod_content,
-                            "".to_owned(),
-                        ),
-                    ));
-                }
+            let cm::Node { features, .. } = resolve_nodes[&lib_package.id];
 
-                let cm::Node { features, .. } = resolve_nodes[&lib_package.id];
-
-                let translate_extern_crate_name = |dst: &_| -> _ {
-                    let dst_package =
-                        metadata.dep_lib_by_extern_crate_name(&lib_package.id, dst)?;
-                    let (_, dst_pseudo_extern_crate_name) =
-                        libs_to_bundle.get(&dst_package.id).unwrap_or_else(|| {
-                            panic!(
-                                "missing `extern_crate_name` for `{}`. generated one should be \
+            let translate_extern_crate_name = |dst: &_| -> _ {
+                let dst_package = metadata.dep_lib_by_extern_crate_name(&lib_package.id, dst)?;
+                let (_, dst_pseudo_extern_crate_name) =
+                    libs_to_bundle.get(&dst_package.id).unwrap_or_else(|| {
+                        panic!(
+                            "missing `extern_crate_name` for `{}`. generated one should be \
                                  given beforehead. this is a bug",
-                                dst_package.id,
-                            );
-                        });
-                    Some(dst_pseudo_extern_crate_name.clone())
-                };
+                            dst_package.id,
+                        );
+                    });
+                Some(dst_pseudo_extern_crate_name.clone())
+            };
 
-                edit.translate_crate_path(pseudo_extern_crate_name)?;
-                edit.translate_extern_crate_paths(translate_extern_crate_name)?;
-                edit.process_extern_crates_in_lib(translate_extern_crate_name, shell)?;
-                let macro_mod_content = edit.modify_declarative_macros(pseudo_extern_crate_name)?;
-                let prelude_mod_content = edit.resolve_pseudo_prelude(
-                    pseudo_extern_crate_name,
-                    &libs_with_local_inner_macros[&lib_package.id],
-                    &{
-                        metadata
-                            .libs_with_extern_crate_names(
-                                &lib_package.id,
-                                &libs_to_bundle.keys().copied().collect(),
-                            )?
-                            .into_iter()
-                            .map(|(package_id, extern_crate_name)| {
-                                let (_, pseudo_extern_crate_name) =
+            edit.translate_crate_path(pseudo_extern_crate_name)?;
+            edit.translate_extern_crate_paths(translate_extern_crate_name)?;
+            edit.process_extern_crates_in_lib(translate_extern_crate_name, shell)?;
+            let macro_mod_content = edit.modify_declarative_macros(pseudo_extern_crate_name)?;
+            let prelude_mod_content = edit.resolve_pseudo_prelude(
+                pseudo_extern_crate_name,
+                &libs_with_local_inner_macros[&lib_package.id],
+                &{
+                    metadata
+                        .libs_with_extern_crate_names(
+                            &lib_package.id,
+                            &libs_to_bundle.keys().copied().collect(),
+                        )?
+                        .into_iter()
+                        .map(|(package_id, extern_crate_name)| {
+                            let (_, pseudo_extern_crate_name) =
                                 libs_to_bundle.get(package_id).with_context(|| {
                                     "could not translate pseudo extern crate names. this is a bug"
                                 })?;
-                                Ok((extern_crate_name, pseudo_extern_crate_name.clone()))
-                            })
-                            .collect::<anyhow::Result<_>>()?
-                    },
-                )?;
-                if resolve_cfgs {
-                    edit.resolve_cfgs(features)?;
-                }
-                if remove.contains(&Remove::Docs) {
-                    edit.allow_missing_docs();
-                    edit.erase_docs()?;
-                }
-                if remove.contains(&Remove::Comments) {
-                    edit.erase_comments()?;
-                }
+                            Ok((extern_crate_name, pseudo_extern_crate_name.clone()))
+                        })
+                        .collect::<anyhow::Result<_>>()?
+                },
+            )?;
+            if resolve_cfgs {
+                edit.resolve_cfgs(features)?;
+            }
+            if remove.contains(&Remove::Docs) {
+                edit.allow_missing_docs();
+                edit.erase_docs()?;
+            }
+            if remove.contains(&Remove::Comments) {
+                edit.erase_comments()?;
+            }
 
-                let crate_mod_content = edit.finish()?;
+            let crate_mod_content = edit.finish()?;
 
-                Ok((
-                    pseudo_extern_crate_name,
-                    (
-                        lib_package,
-                        crate_mod_content,
-                        macro_mod_content,
-                        prelude_mod_content,
-                    ),
-                ))
-            },
-        )
+            Ok((
+                pseudo_extern_crate_name,
+                (
+                    lib_package,
+                    crate_mod_content,
+                    macro_mod_content,
+                    prelude_mod_content,
+                ),
+            ))
+        })
         .collect::<anyhow::Result<Vec<(&str, (&cm::Package, String, String, String))>>>()?;
 
     if !libs.is_empty() {
@@ -1214,14 +1070,6 @@ fn bundle(
         }
 
         code = rust::insert_prelude_for_main_crate(&code, cargo_equip_mod_name)?;
-
-        code =
-            rust::allow_unused_imports_for_seemingly_proc_macros(&code, |mod_name, item_name| {
-                matches!(
-                    libs_using_proc_macros.get(item_name), Some(pseudo_extern_crate_names)
-                    if pseudo_extern_crate_names.contains(mod_name)
-                )
-            })?;
 
         let doc = &{
             fn list_packages<'a>(
@@ -1291,16 +1139,6 @@ fn bundle(
                     .filter(|(_, (p, _, _, _))| p.has_lib())
                     .map(|(k, (p, _, _, _))| (Some(*k), *p)),
             );
-
-            list_packages(
-                &mut doc,
-                "Procedural macros",
-                cargo_equip_mod_name,
-                libs.iter()
-                    .filter(|(_, (p, _, _, _))| p.has_proc_macro())
-                    .map(|(_, (p, _, _, _))| (None, *p)),
-            );
-
             let notices = libs
                 .iter()
                 .filter(|(_, (p, _, _, _))| {
