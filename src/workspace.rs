@@ -1,7 +1,7 @@
 mod license;
 
 use crate::pkg_spec::PkgSpec;
-use crate::{process::ProcessBuilderExt as _, shell::Shell, toolchain, User};
+use crate::{process::ProcessBuilderExt as _, shell::Shell, User};
 use anyhow::{bail, Context as _};
 use camino::{Utf8Path, Utf8PathBuf};
 use cargo_metadata as cm;
@@ -62,16 +62,12 @@ pub(crate) fn resolve_behavior(
 }
 
 pub(crate) fn cargo_check_message_format_json(
-    toolchain: &str,
     metadata: &cm::Metadata,
     package: &cm::Package,
     krate: &cm::Target,
     shell: &mut Shell,
 ) -> anyhow::Result<Vec<cm::Message>> {
-    let messages = ProcessBuilder::new(toolchain::rustup_exe(package.manifest_dir())?)
-        .arg("run")
-        .arg(toolchain)
-        .arg("cargo")
+    let messages = ProcessBuilder::new(crate::process::cargo_exe()?)
         .arg("check")
         .arg("--message-format")
         .arg("json")
@@ -81,8 +77,6 @@ pub(crate) fn cargo_check_message_format_json(
         .cwd(&metadata.workspace_root)
         .try_inspect(|this| shell.status("Running", this))?
         .read_stdout::<Vec<u8>>()?;
-
-    // TODO: check if ≧ 1.41.0
 
     cm::Message::parse_stream(Cursor::new(messages))
         .collect::<Result<_, _>>()
@@ -273,7 +267,7 @@ pub(crate) trait MetadataExt {
         &'a self,
         package_id: &'a cm::PackageId,
         need_dev_deps: bool,
-        cargo_udeps_outcome: &HashSet<String>,
+        used_idents: Option<&HashSet<String>>,
         exclude: &[PkgSpec],
     ) -> anyhow::Result<BTreeMap<&'a cm::PackageId, (&'a cm::Target, String)>>;
     fn dep_lib_by_extern_crate_name(
@@ -387,7 +381,7 @@ impl MetadataExt for cm::Metadata {
         &'a self,
         package_id: &'a cm::PackageId,
         need_dev_deps: bool,
-        cargo_udeps_outcome: &HashSet<String>,
+        used_idents: Option<&HashSet<String>>,
         exclude: &[PkgSpec],
     ) -> anyhow::Result<BTreeMap<&'a cm::PackageId, (&'a cm::Target, String)>> {
         let package = &self[package_id];
@@ -473,13 +467,12 @@ impl MetadataExt for cm::Metadata {
                     .targets
                     .iter()
                     .find(|cm::Target { kind, .. }| *kind == ["lib".to_owned()])?;
-                let (lib_extern_crate_name, lib_name_in_toml) = if renames.contains(&node_dep.name)
-                {
-                    (node_dep.name.clone(), &node_dep.name)
+                let lib_extern_crate_name = if renames.contains(&node_dep.name) {
+                    node_dep.name.clone()
                 } else {
-                    (lib_target.crate_name(), &lib_package.name)
+                    lib_target.crate_name()
                 };
-                if cargo_udeps_outcome.contains(lib_name_in_toml) {
+                if used_idents.map_or(false, |used| !used.contains(&lib_extern_crate_name)) {
                     return None;
                 }
                 Some((&lib_package.id, (lib_target, lib_extern_crate_name)))

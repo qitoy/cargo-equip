@@ -17,16 +17,11 @@ pub(crate) trait ProcessBuilderExt: fmt::Display {
     }
 
     fn read_stdout<O: StdoutOutput>(&self) -> anyhow::Result<O>;
-    fn read_stdout_unchecked<O: StdoutOutput>(&self) -> anyhow::Result<O>;
 }
 
 impl ProcessBuilderExt for cargo_util::ProcessBuilder {
     fn read_stdout<O: StdoutOutput>(&self) -> anyhow::Result<O> {
         O::read_stdout(self, true)
-    }
-
-    fn read_stdout_unchecked<O: StdoutOutput>(&self) -> anyhow::Result<O> {
-        O::read_stdout(self, false)
     }
 }
 

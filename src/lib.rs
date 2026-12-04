@@ -2,13 +2,11 @@
 #![warn(rust_2018_idioms)]
 #![recursion_limit = "256"]
 
-mod cargo_udeps;
 mod pkg_spec;
 mod process;
 mod rust;
 mod rustfmt;
 pub mod shell;
-mod toolchain;
 mod workspace;
 
 use crate::pkg_spec::PkgSpec;
@@ -24,7 +22,7 @@ use anyhow::Context as _;
 use cargo_metadata as cm;
 use indoc::indoc;
 use itertools::{iproduct, Itertools as _};
-use maplit::{btreeset, hashmap, hashset};
+use maplit::{btreeset, hashmap};
 use petgraph::{
     graph::{Graph, NodeIndex},
     visit::Dfs,
@@ -188,14 +186,6 @@ pub struct OptEquip {
         )
     )]
     mine: Vec<User>,
-
-    /// [Deprecated] Alias for `--toolchain-for-udeps`
-    #[structopt(long, value_name("TOOLCHAIN"), conflicts_with("toolchain_for_udeps"))]
-    toolchain: Option<String>,
-
-    /// `nightly` toolchain for `cargo-udeps`
-    #[structopt(long, value_name("TOOLCHAIN"), default_value("nightly"))]
-    toolchain_for_udeps: String,
 
     /// Expand the libraries to the module
     #[structopt(long, value_name("MODULE_PATH"), default_value("crate::__cargo_equip"))]
@@ -732,8 +722,6 @@ pub fn run(opt: Opt, ctx: Context<'_>) -> anyhow::Result<()> {
         exclude_yukicoder_crates,
         exclude_codingame_crates,
         mine,
-        toolchain: deprecated_toolchain_opt,
-        toolchain_for_udeps,
         mod_path: CrateSinglePath(cargo_equip_mod_name),
         remove,
         minify,
@@ -772,19 +760,12 @@ pub fn run(opt: Opt, ctx: Context<'_>) -> anyhow::Result<()> {
         exclude
     };
 
-    let toolchain_for_udeps = deprecated_toolchain_opt
-        .as_ref()
-        .unwrap_or(&toolchain_for_udeps);
-
     let Context {
         cwd,
         cache_dir,
         shell,
     } = ctx;
 
-    if deprecated_toolchain_opt.is_some() {
-        shell.warn("`--toolchain` was renamed to `--toolchain-for-udeps`")?;
-    }
     if deprecated_resolve_cfgs_flag {
         shell.warn("`--resolve-cfgs` is deprecated. `#[cfg(..)]`s are resolved by default")?;
     }
@@ -827,19 +808,19 @@ pub fn run(opt: Opt, ctx: Context<'_>) -> anyhow::Result<()> {
     }
 
     let libs_to_bundle = {
-        let unused_deps = &if root.is_lib() {
-            hashset!()
+        let used_idents = if root.is_lib() {
+            None
         } else {
-            match cargo_udeps::cargo_udeps(root_package, root, toolchain_for_udeps, shell) {
-                Ok(unused_deps) => unused_deps,
-                Err(warning) => {
-                    shell.warn(warning)?;
-                    hashset!()
-                }
-            }
+            Some(rust::idents_in_code(&cargo_util::paths::read(
+                root.src_path.as_ref(),
+            )?)?)
         };
-        let mut libs_to_bundle =
-            metadata.libs_to_bundle(&root_package.id, root.is_example(), unused_deps, &exclude)?;
+        let mut libs_to_bundle = metadata.libs_to_bundle(
+            &root_package.id,
+            root.is_example(),
+            used_idents.as_ref(),
+            &exclude,
+        )?;
         if root.is_lib() {
             libs_to_bundle.insert(&root_package.id, (root, root.crate_name()));
         }
@@ -934,15 +915,8 @@ fn bundle(
         .any(|p| metadata[p].has_custom_build());
 
     let cargo_messages_for_out_dirs = if has_custom_build {
-        let active_toolchain = &*toolchain::active_toolchain(root_crate.package().manifest_dir())?;
         let (package, krate) = root_crate.split();
-        workspace::cargo_check_message_format_json(
-            active_toolchain,
-            metadata,
-            package,
-            krate,
-            shell,
-        )?
+        workspace::cargo_check_message_format_json(metadata, package, krate, shell)?
     } else {
         vec![]
     };

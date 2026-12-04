@@ -9,7 +9,7 @@ use proc_macro2::{LineColumn, Span, TokenStream, TokenTree};
 use quote::{quote, ToTokens};
 use std::{
     borrow::Cow,
-    collections::{BTreeMap, BTreeSet, VecDeque},
+    collections::{BTreeMap, BTreeSet, HashSet, VecDeque},
     env, mem, str,
 };
 use syn::{
@@ -33,6 +33,38 @@ use syn::{
     Receiver, Token, TraitItemConst, TraitItemMacro, TraitItemMethod, TraitItemType, TypeParam,
     UseGroup, UseName, UsePath, UseRename, UseTree, Variadic, Variant, VisRestricted,
 };
+
+/// Collects every identifier in `code`, including ones inside macro invocations.
+///
+/// Since Rust 2018, an external crate can only be referred to by its name, so a dependency whose
+/// extern crate name does not appear here is unused.
+pub(crate) fn idents_in_code(code: &str) -> anyhow::Result<HashSet<String>> {
+    fn walk(tokens: TokenStream, out: &mut HashSet<String>) {
+        for tt in tokens {
+            match tt {
+                TokenTree::Ident(ident) => {
+                    let ident = ident.to_string();
+                    out.insert(
+                        ident
+                            .strip_prefix("r#")
+                            .map(ToOwned::to_owned)
+                            .unwrap_or(ident),
+                    );
+                }
+                TokenTree::Group(group) => walk(group.stream(), out),
+                TokenTree::Punct(_) | TokenTree::Literal(_) => {}
+            }
+        }
+    }
+
+    let tokens = code
+        .parse::<TokenStream>()
+        .map_err(|e| anyhow!("{:?}", e))
+        .with_context(|| "could not tokenize the code")?;
+    let mut idents = HashSet::new();
+    walk(tokens, &mut idents);
+    Ok(idents)
+}
 
 pub(crate) fn find_skip_attribute(code: &str) -> anyhow::Result<bool> {
     let syn::File { attrs, .. } = syn::parse_file(code)
@@ -1322,6 +1354,25 @@ mod tests {
         static DUMMY_MOD_NAME: Ident = Ident::new("__", Span::call_site());
     }
 
+
+    #[test]
+    fn idents_in_code() -> anyhow::Result<()> {
+        let idents = super::idents_in_code(
+            r#"
+use foo::Bar;
+fn main() {
+    input! { n: qux::Marker }
+    let r#baz = 1;
+    let _ = "not_an_ident";
+}
+"#,
+        )?;
+        for ident in ["foo", "Bar", "input", "qux", "baz"] {
+            assert!(idents.contains(ident), "{ident}");
+        }
+        assert!(!idents.contains("not_an_ident"));
+        Ok(())
+    }
     #[test]
     fn erase_docs() -> anyhow::Result<()> {
         fn test(input: &str, expected: &str) -> anyhow::Result<()> {
