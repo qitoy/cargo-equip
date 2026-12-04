@@ -103,7 +103,7 @@ dependencies = [
  "camino",
  "cargo-util",
  "cargo_metadata",
- "cfg-expr 0.9.1",
+ "cfg-expr",
  "derive_more",
  "dirs-next",
  "fixedbitset",
@@ -111,7 +111,6 @@ dependencies = [
  "indoc",
  "insta",
  "itertools",
- "krates",
  "maplit",
  "md5",
  "once_cell",
@@ -188,15 +187,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c6b2562119bf28c3439f7f02db99faf0aa1a8cdfe5772a2ee155d32227239f0"
 dependencies = [
  "libc",
-]
-
-[[package]]
-name = "cfg-expr"
-version = "0.8.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b412e83326147c2bb881f8b40edfbf9905b9b8abaebd0e47ca190ba62fda8f0e"
-dependencies = [
- "smallvec",
 ]
 
 [[package]]
@@ -603,18 +593,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "936cfd212a0155903bcbc060e316fb6cc7cbf2e1907329391ebadc1fe0ce77c2"
 dependencies = [
  "libc",
-]
-
-[[package]]
-name = "krates"
-version = "0.8.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "88e1558a47434143f044e413a23e4702e1b2e7b277e4c77a6ec2241fda6a09b1"
-dependencies = [
- "cargo_metadata",
- "cfg-expr 0.8.1",
- "petgraph",
- "semver",
 ]
 
 [[package]]

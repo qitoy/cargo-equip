@@ -3,6 +3,7 @@
 #![recursion_limit = "256"]
 
 mod cargo_udeps;
+mod pkg_spec;
 mod process;
 mod rust;
 mod rustfmt;
@@ -10,19 +11,19 @@ pub mod shell;
 mod toolchain;
 mod workspace;
 
+use crate::pkg_spec::PkgSpec;
 use crate::{
     rust::CodeEdit,
     shell::Shell,
     workspace::{
-        Edition, MetadataExt as _, PackageExt as _, PackageIdExt as _, PkgSpecExt as _,
-        ResolveBehavior, TargetExt as _,
+        Edition, MetadataExt as _, PackageExt as _, PackageIdExt as _, ResolveBehavior,
+        TargetExt as _,
     },
 };
 use anyhow::Context as _;
 use cargo_metadata as cm;
 use indoc::indoc;
 use itertools::{iproduct, Itertools as _};
-use krates::PkgSpec;
 use maplit::{btreeset, hashmap, hashset};
 use petgraph::{
     graph::{Graph, NodeIndex},
@@ -142,6 +143,19 @@ pub struct OptEquip {
         ))
     )]
     exclude_atcoder_2025_crates: bool,
+
+    /// Alias for `--exclude {crates available on yukicoder}`
+    #[structopt(
+        long,
+        long_help(Box::leak(
+            format!(
+                "Alias for:\n--exclude {}\n ",
+                YUKICODER_CRATES.iter().format("\n          "),
+            )
+            .into_boxed_str(),
+        ))
+    )]
+    exclude_yukicoder_crates: bool,
 
     /// Alias for `--exclude {crates available on CodinGame}`
     #[structopt(
@@ -677,6 +691,24 @@ static ATCODER_2025_CRATES: &[&str] = &[
     "https://github.com/rust-lang/crates.io-index#zerocopy:0.8.27",
 ];
 
+// https://yukicoder.me/help/environments
+// The exact versions are not published (`proconio = "0.5"`, `num = "0.4"`, `itertools = "0.14"`,
+// `ac-library-rs = "0.2.0"`), so match by name only. Includes their normal dependencies.
+static YUKICODER_CRATES: &[&str] = &[
+    "ac-library-rs",
+    "either",
+    "itertools",
+    "num",
+    "num-bigint",
+    "num-complex",
+    "num-integer",
+    "num-iter",
+    "num-rational",
+    "num-traits",
+    "proconio",
+    "proconio-derive",
+];
+
 static CODINGAME_CRATES: &[&str] = &[
     "https://github.com/rust-lang/crates.io-index#chrono:0.4.19",
     "https://github.com/rust-lang/crates.io-index#itertools:0.10.0",
@@ -697,6 +729,7 @@ pub fn run(opt: Opt, ctx: Context<'_>) -> anyhow::Result<()> {
         exclude_atcoder_crates,
         exclude_atcoder_202301_crates,
         exclude_atcoder_2025_crates,
+        exclude_yukicoder_crates,
         exclude_codingame_crates,
         mine,
         toolchain: deprecated_toolchain_opt,
@@ -729,6 +762,9 @@ pub fn run(opt: Opt, ctx: Context<'_>) -> anyhow::Result<()> {
         }
         if exclude_atcoder_2025_crates {
             exclude.extend(ATCODER_2025_CRATES.iter().map(|s| s.parse().unwrap()));
+        }
+        if exclude_yukicoder_crates {
+            exclude.extend(YUKICODER_CRATES.iter().map(|s| s.parse().unwrap()));
         }
         if exclude_codingame_crates {
             exclude.extend(CODINGAME_CRATES.iter().map(|s| s.parse().unwrap()));
@@ -825,7 +861,7 @@ pub fn run(opt: Opt, ctx: Context<'_>) -> anyhow::Result<()> {
             .join("");
 
         let crates_available_on_atcoder = iproduct!(libs_to_bundle.keys(), ATCODER_2025_CRATES)
-            .filter(|(id, s)| s.parse::<PkgSpec>().unwrap().matches_package(&metadata[id]))
+            .filter(|(id, s)| s.parse::<PkgSpec>().unwrap().matches(&metadata[id]))
             .map(|(id, _)| format!("- `{}`\n", id))
             .join("");
 

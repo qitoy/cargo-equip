@@ -331,6 +331,21 @@ OPTIONS:
                       https://github.com/rust-lang/crates.io-index#zerocopy-derive:0.8.27
                       https://github.com/rust-lang/crates.io-index#zerocopy:0.8.27
              
+        --exclude-yukicoder-crates           
+            Alias for:
+            --exclude ac-library-rs
+                      either
+                      itertools
+                      num
+                      num-bigint
+                      num-complex
+                      num-integer
+                      num-iter
+                      num-rational
+                      num-traits
+                      proconio
+                      proconio-derive
+             
         --exclude-codingame-crates           
             Alias for:
             --exclude https://github.com/rust-lang/crates.io-index#chrono:0.4.19

@@ -26,6 +26,7 @@ OPTIONS:
         --exclude-atcoder-crates             Alias for `--exclude {crates available on AtCoder}`
         --exclude-atcoder-202301-crates      Alias for `--exclude {crates available on AtCoder 202301}`
         --exclude-atcoder-2025-crates        Alias for `--exclude {crates available on AtCoder 2025 (Rust 1.89.0)}`
+        --exclude-yukicoder-crates           Alias for `--exclude {crates available on yukicoder}`
         --exclude-codingame-crates           Alias for `--exclude {crates available on CodinGame}`
         --mine <DOMAIN_AND_USERNAME>...      Do not include license and copyright notices for the users
         --toolchain <TOOLCHAIN>              [Deprecated] Alias for `--toolchain-for-udeps`
